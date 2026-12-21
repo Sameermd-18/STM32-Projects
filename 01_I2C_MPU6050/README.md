@@ -1,20 +1,20 @@
 # I2C Communication with STM32 — MPU6050 IMU + 16x2 LCD
 
-A HAL-based STM32 project demonstrating **single-master, multi-slave I2C communication**. The STM32 Nucleo-F103RB reads accelerometer, gyroscope, and temperature data from an MPU6050 IMU and displays live values on a 16×2 LCD via a PCF8574 I2C backpack. Both peripherals share the same I2C bus and are accessed using their unique device addresses.
+A HAL-based STM32 project demonstrating **single-master, multi-slave I2C communication**. The STM32 Nucleo-F103RB reads accelerometer, gyroscope, and temperature data from an MPU6050 IMU and displays X-axis acceleration (`AX`) on a 16×2 LCD via a PCF8574 I2C backpack. Both peripherals share the same I2C bus and are accessed using their unique device addresses.
 
 ---
 
-# Objective
+## Objective
 
 - Configure I2C1 on the STM32F103RB.
 - Interface multiple I2C slaves on a shared bus.
 - Read raw sensor data from the MPU6050.
 - Convert raw values into real-world units.
-- Display live sensor values on a 16×2 LCD.
+- Display X-axis acceleration in g on a 16×2 LCD.
 
 ---
 
-# Hardware
+## Hardware
 
 - STM32 Nucleo-F103RB
 - MPU6050 (Accelerometer + Gyroscope)
@@ -24,7 +24,7 @@ A HAL-based STM32 project demonstrating **single-master, multi-slave I2C communi
 
 ---
 
-# Software
+## Software
 
 - STM32CubeIDE
 - STM32CubeMX
@@ -32,7 +32,7 @@ A HAL-based STM32 project demonstrating **single-master, multi-slave I2C communi
 
 ---
 
-# I2C Addresses
+## I2C Addresses
 
 | Device | 7-bit Address | HAL Address |
 |---------|--------------:|------------:|
@@ -48,7 +48,7 @@ STM32 HAL expects the device address to be shifted left by one bit before passin
 
 ---
 
-# Wiring
+## Wiring
 
 | Signal | Connects To |
 |---------|-------------|
@@ -66,27 +66,17 @@ Both peripherals share the same SDA and SCL lines. The STM32 selects the desired
 
 ---
 
-# Project Flow
+## Firmware overview
 
-```
-STM32
-   │
-   │
-   ├───────────── SDA ─────────────┐
-   │                               │
-   ├───────────── SCL ─────────────┤
-   │                               │
-   ▼                               ▼
-MPU6050 (0x68)             LCD + PCF8574 (0x27)
-```
+[Application source](Core/Src/main.c)
 
-The STM32 acts as the **I2C Master**, while both the MPU6050 and LCD act as **I2C Slaves**.
+I2C1 runs at 100 kHz. The STM32 reads all seven measurements in one transaction and formats X-axis acceleration to two decimal places for the LCD. The other six values are available in firmware.
 
----
+The loop records the HAL result in `readStatus` but processes the buffer even if a read fails. Check this status when debugging a frozen or unexpected display.
 
-# How It Works
+## How It Works
 
-## 1. Wake the MPU6050
+### 1. Wake the MPU6050
 
 The MPU6050 starts in Sleep Mode. Writing `0x00` to register `0x6B` enables normal operation.
 
@@ -109,7 +99,7 @@ void wake_up_mpu(void)
 
 ---
 
-## 2. Read Raw Sensor Data
+### 2. Read Raw Sensor Data
 
 The MPU6050 stores Accelerometer, Temperature, and Gyroscope data in consecutive registers.
 
@@ -129,7 +119,7 @@ HAL_I2C_Mem_Read(
 
 ---
 
-## 3. Convert Bytes into 16-bit Values
+### 3. Convert Bytes into 16-bit Values
 
 Each sensor reading occupies two registers.
 
@@ -156,7 +146,7 @@ The high byte is shifted left by 8 bits before combining it with the low byte.
 
 ---
 
-## 4. Convert Raw Data into Physical Units
+### 4. Convert Raw Data into Physical Units
 
 The MPU6050 powers up with:
 
@@ -185,7 +175,7 @@ Resulting units:
 
 ---
 
-## 5. Display Data on the LCD
+### 5. Display X-axis acceleration on the LCD
 
 The LCD communicates through a PCF8574 I/O Expander over I2C.
 
@@ -203,7 +193,7 @@ lcd_send_string(buffer);
 
 ---
 
-# Learning Outcomes
+## Learning Outcomes
 
 This project helped me understand:
 
@@ -220,7 +210,7 @@ This project helped me understand:
 
 ---
 
-# Debugging Notes
+## Debugging Notes
 
 During development several issues were encountered and resolved.
 
@@ -255,7 +245,7 @@ An ESP32 running a simple I2C scanner was used to verify that the issue was hard
 
 ---
 
-# Future Improvements
+## Future Improvements
 
 - Interrupt-driven data acquisition
 - Sensor calibration
@@ -266,7 +256,7 @@ An ESP32 running a simple I2C scanner was used to verify that the issue was hard
 
 ---
 
-# Repository Structure
+## Repository Structure
 
 ```
 01_I2C_MPU6050/
@@ -281,7 +271,7 @@ An ESP32 running a simple I2C scanner was used to verify that the issue was hard
 
 ---
 
-# Author
+## Author
 
 **Sameer M**
 
