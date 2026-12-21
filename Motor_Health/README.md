@@ -31,7 +31,7 @@ The INA219 reports **driver-input bus voltage**, not voltage directly across the
 
 ## Firmware and CAN
 
-FreeRTOS separates sensor acquisition (`SensorTask`), warning evaluation (`FaultTask`), CAN transmission (`CANTask`) and motor control (`MotorTask`). Queues transfer sensor samples between tasks. This keeps the responsibilities organized; no speed comparison with a single-loop design was performed.
+FreeRTOS separates sensor acquisition (`SensorTask`), warning evaluation (`FaultTask`), CAN transmission (`CANTask`) and motor control (`MotorTask`). Every 100 ms or so, `SensorTask` writes the latest sample to two single-element queues. `FaultTask` and `CANTask` each read from their own queue.
 
 Two standard CAN frames were used in the demonstration at **500 kbit/s**:
 
@@ -40,9 +40,13 @@ Two standard CAN frames were used in the demonstration at **500 kbit/s**:
 | `0x100`, 8 bytes | Signed big-endian 16-bit values: RPM × 10, current (A) × 1000, bus voltage (V) × 100, temperature (°C) × 10 |
 | `0x101`, 3 bytes | Fault bits, commanded duty percentage, overload-rule availability |
 
+The STM32 sends valid measurements in `0x100` and schedules `0x101` every 500 ms, even when a measurement fails validation. In the first status byte, bits 0 through 4 indicate overload, near-stall, low supply voltage, high casing temperature and sensor error, respectively.
+
 The ESP32 prints status changes, updates the OLED and marks missing sensor or status frames as stale after roughly 1.5 seconds.
 
 ## Warning logic
+
+After startup or a duty change, `FaultTask` waits 2 s before evaluating overload and near-stall. A near-stall warning takes priority and clears the overload flag.
 
 | Warning | Trigger | Clears when | Validation |
 |---|---|---|---|
@@ -51,7 +55,7 @@ The ESP32 prints status changes, updates the OLED and marks missing sensor or st
 | Near-stall at 50% duty | RPM < 20 and filtered current > 0.45 A for 0.5 s | RPM > 40 | Severe load and release; shaft still turned |
 | Low supply voltage | Bus voltage < 6.4 V for 2 s | Voltage > 6.6 V | Warning path exercised with temporary values |
 | High casing temperature | NTC > 60 °C for 2 s | NTC < 55 °C | Warning path exercised with temporary values |
-| Sensor error | Invalid or missing sample | Valid-data recovery in later demo firmware | Error handling implemented; final flashed revision to confirm |
+| Sensor error | Invalid reading or no sample for 1 s | Valid samples for 1 continuous second | Implemented in source. Bench recovery test unconfirmed |
 
 There is **no calibrated overload rule at 100% duty**. Battery and temperature warning limits are provisional. The 60 °C casing value is not a manufacturer-qualified motor limit.
 
@@ -76,11 +80,14 @@ A **power-window motor** can encounter extra resistance in its guide rail or reg
 
 It was **not tested in a car window**. It does not stop or reverse the mechanism, measure pinch force, or provide automotive anti-pinch protection. Any vehicle application would need new thresholds, mechanism testing and independent safety validation.
 
-## Repository status and next steps
+## Firmware guide
 
-The STM32 project is built in STM32CubeIDE using HAL and FreeRTOS. The ESP32 demonstration uses ESP-IDF, TWAI reception and I²C OLED output.
+- [STM32 application](Core/Src/main.c) — FreeRTOS tasks, fault detection, PWM control and both CAN frames. The project uses STM32CubeIDE and STM32 HAL.
+- [INA219 driver](Core/Src/ina219.c) — sensor configuration and I²C error handling. Failed reads return `NAN` so invalid values can be detected before CAN encoding.
+- **ESP32 receiver** — the bench demo used ESP-IDF, TWAI for CAN reception and I²C for the OLED. The STM32 application above covers the transmitting node.
 
-**Source-code note:** The STM32 files currently committed here are an **older snapshot**: `FaultTask` is still a placeholder and only the `0x100` telemetry frame is transmitted. The later warning logic, `0x101` frame and ESP32 OLED firmware used for the demonstration still need to be committed. The current repository commit alone does not reproduce the full demo.
+## Next steps
 
-The next useful steps are to synchronize both firmware projects, add dated test data and hardware photos, and repeat loading with a controlled mechanism across battery voltages. ML would require a substantially larger labeled dataset collected under repeatable conditions.
-
+- Record timestamped sensor readings and fault transitions during load and release tests.
+- Repeat tests with a controlled mechanical load at several supply voltages.
+- Verify sensor fault recovery on the bench by interrupting and restoring sensor communication.
